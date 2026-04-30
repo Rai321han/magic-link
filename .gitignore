@@ -1,0 +1,14 @@
+magic-link
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/.env
+**/.DS_Store
+**/.vscode
+**/.idea
+**/.codex
+**/.eslintcache
+**/docker-compose.yml
+**/app.conf
+**/.prettiercache
