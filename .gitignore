@@ -12,3 +12,4 @@ magic-link
 **/docker-compose.yml
 **/app.conf
 **/.prettiercache
+**/*.log

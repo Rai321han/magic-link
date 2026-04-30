@@ -1,13 +1,13 @@
 package services
 
 import (
+	"backend/errors"
 	"backend/models"
 	"backend/repository"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"errors"
 	"time"
 )
 
@@ -25,7 +25,7 @@ func (tm *TokenManager) GenerateToken(email string) (string, *models.TokenRecord
 		return "", nil, err
 	}
 
-	rawToken := base64.RawStdEncoding.EncodeToString(b)
+	rawToken := base64.RawURLEncoding.EncodeToString(b)
 
 	hash := sha256.Sum256([]byte(rawToken))
 
@@ -48,17 +48,17 @@ func (tm *TokenManager) VerifyToken(rawToken string, authRepo *repository.AuthRe
 	// Fetch record from database using the hash
 	record, err := authRepo.GetTokenRecordByHash(hashStr)
 	if err != nil {
-		return nil, errors.New("invalid token")
+		return nil, errors.ErrInvalidToken
 	}
 
 	// Check if token has already been used
 	if record.Used {
-		return nil, errors.New("token already used")
+		return nil, errors.ErrTokenAlreadyUsed
 	}
 
 	// Check if token has expired
 	if time.Now().After(record.ExpiresAt) {
-		return nil, errors.New("token expired")
+		return nil, errors.ErrTokenExpired
 	}
 
 	// Constant time compare (defends against timing attacks)
@@ -66,7 +66,7 @@ func (tm *TokenManager) VerifyToken(rawToken string, authRepo *repository.AuthRe
 		[]byte(hashStr),
 		[]byte(record.Hash),
 	) != 1 {
-		return nil, errors.New("invalid token")
+		return nil, errors.ErrInvalidToken
 	}
 
 	return record, nil

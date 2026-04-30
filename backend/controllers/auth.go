@@ -1,9 +1,11 @@
 package controllers
 
 import (
+	"backend/errors"
+	"backend/logger"
 	"backend/repository"
+	"backend/response"
 	"backend/services"
-	"fmt"
 
 	beego "github.com/beego/beego/v2/server/web"
 )
@@ -13,25 +15,19 @@ type AuthController struct {
 }
 
 // SendEmail handles the POST request to send a verification email.
-//
-// @param email formData string true "The email address to send the verification link to"
-// @response 200 {string} string "Verification email sent successfully"
-// @response 400 {string} string "Bad request, email is required or invalid"
-// @response 500 {string} string "Internal server error, failed to send verification email"
 func (c *AuthController) SendEmail() {
 	email := c.GetString("email")
-	fmt.Println(email)
 
 	if email == "" {
-		c.Ctx.ResponseWriter.WriteHeader(400)
-		c.Ctx.WriteString("Email is required!")
+		logger.Error("send email attempt with missing email")
+		response.ErrorResponse(c.Ctx.ResponseWriter, 400, errors.GetMessage(errors.ErrEmailRequired))
 		return
 	}
 
 	validationService := services.NewValidationService()
 	if !validationService.ValidateEmail(email) {
-		c.Ctx.ResponseWriter.WriteHeader(400)
-		c.Ctx.WriteString("Invalid email address!")
+		logger.Error("send email attempt with invalid email: %s", email)
+		response.ErrorResponse(c.Ctx.ResponseWriter, 400, errors.GetMessage(errors.ErrInvalidEmail))
 		return
 	}
 
@@ -42,28 +38,21 @@ func (c *AuthController) SendEmail() {
 	)
 	err := authService.RequestMagicLink(email)
 	if err != nil {
-		c.Ctx.ResponseWriter.WriteHeader(500)
-		c.Ctx.WriteString("Failed to send verification email!")
+		logger.Error("request magic link failed for email=%s err=%v", email, err)
+		response.ErrorResponse(c.Ctx.ResponseWriter, 500, errors.GetMessage(errors.ErrFailedToSendEmail))
 		return
 	}
-	// Here you would typically generate a token and send the email.
-	// For demonstration purposes, we'll just return a success message.
-	c.Ctx.WriteString("Verification email sent to " + email)
+
+	logger.Info("verification email sent email=%s", email)
+	response.SuccessResponse(c.Ctx.ResponseWriter, 200, "Verification email sent successfully")
 }
 
 // VerifyLink handles the POST request to verify the magic link.
-//
-// @param token formData string true "The verification token"
-// @response 200 {string} string "Link verified successfully"
-// @response 400 {string} string "Bad request, token is required or invalid"
 func (c *AuthController) VerifyLink() {
-	// take ?token= from request
 	token := c.GetString("token")
-	fmt.Println(token)
-
 	if token == "" {
-		c.Ctx.ResponseWriter.WriteHeader(400)
-		c.Ctx.WriteString("Token is required!")
+		logger.Error("verify link attempt with missing token")
+		response.ErrorResponse(c.Ctx.ResponseWriter, 400, errors.GetMessage(errors.ErrTokenRequired))
 		return
 	}
 
@@ -73,11 +62,50 @@ func (c *AuthController) VerifyLink() {
 		services.NewMailService(),
 		authRepo,
 	)
-	valid, err := authService.VerifyMagicLink(token)
+	valid, record, err := authService.VerifyMagicLink(token)
 	if err != nil || !valid {
-		c.Ctx.ResponseWriter.WriteHeader(400)
-		c.Ctx.WriteString("Invalid or expired token!")
+		logger.Error("verification attempt failed token=%s err=%v", token, err)
+		response.ErrorResponse(c.Ctx.ResponseWriter, 400, errors.GetMessage(errors.ErrInvalidToken))
 		return
 	}
-	c.Ctx.WriteString("Link verified!")
+
+	// log successful verification
+	if record != nil {
+		logger.Info("verification successful token=%s email=%s", token, record.Email)
+	} else {
+		logger.Info("verification successful token=%s", token)
+	}
+
+	response.SuccessResponse(c.Ctx.ResponseWriter, 200, "Email verified successfully")
+}
+
+// ResendEmail handles POST /resend to resend a verification email. It deletes previous tokens.
+func (c *AuthController) ResendEmail() {
+	email := c.GetString("email")
+	if email == "" {
+		logger.Error("resend email attempt with missing email")
+		response.ErrorResponse(c.Ctx.ResponseWriter, 400, errors.GetMessage(errors.ErrEmailRequired))
+		return
+	}
+
+	validationService := services.NewValidationService()
+	if !validationService.ValidateEmail(email) {
+		logger.Error("resend email attempt with invalid email: %s", email)
+		response.ErrorResponse(c.Ctx.ResponseWriter, 400, errors.GetMessage(errors.ErrInvalidEmail))
+		return
+	}
+
+	authService := services.NewAuthService(
+		services.NewTokenManager(),
+		services.NewMailService(),
+		repository.NewAuthRepository(),
+	)
+	if err := authService.ResendMagicLink(email); err != nil {
+		logger.Error("resend attempt failed email=%s err=%v", email, err)
+		response.ErrorResponse(c.Ctx.ResponseWriter, 500, errors.GetMessage(errors.ErrFailedToResend))
+		return
+	}
+
+	logger.Info("resend verification email sent email=%s", email)
+	response.SuccessResponse(c.Ctx.ResponseWriter, 200, "Verification email resent successfully")
 }

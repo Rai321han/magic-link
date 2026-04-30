@@ -2,15 +2,11 @@ package repository
 
 import (
 	"backend/database"
+	"backend/errors"
 	"backend/models"
-	"errors"
 )
 
 type AuthRepository struct{}
-
-const (
-	DB_CONNECTION_INITIALIZED_STRING = "database connection not initialized"
-)
 
 func NewAuthRepository() *AuthRepository {
 	return &AuthRepository{}
@@ -19,7 +15,7 @@ func NewAuthRepository() *AuthRepository {
 // GetTokenRecordByHash retrieves a token record from the database using the hash
 func (repo *AuthRepository) GetTokenRecordByHash(hash string) (*models.TokenRecord, error) {
 	if database.DB == nil {
-		return nil, errors.New(DB_CONNECTION_INITIALIZED_STRING)
+		return nil, errors.ErrDatabaseConnection
 	}
 
 	record := &models.TokenRecord{}
@@ -38,7 +34,7 @@ func (repo *AuthRepository) GetTokenRecordByHash(hash string) (*models.TokenReco
 // SaveTokenRecord saves a token record to the database
 func (repo *AuthRepository) SaveTokenRecord(record *models.TokenRecord) error {
 	if database.DB == nil {
-		return errors.New(DB_CONNECTION_INITIALIZED_STRING)
+		return errors.ErrDatabaseConnection
 	}
 
 	err := database.DB.QueryRow(
@@ -52,7 +48,7 @@ func (repo *AuthRepository) SaveTokenRecord(record *models.TokenRecord) error {
 // UpdateTokenRecord updates a token record in the database
 func (repo *AuthRepository) UpdateTokenRecord(record *models.TokenRecord) error {
 	if database.DB == nil {
-		return errors.New(DB_CONNECTION_INITIALIZED_STRING)
+		return errors.ErrDatabaseConnection
 	}
 
 	_, err := database.DB.Exec(
@@ -60,5 +56,18 @@ func (repo *AuthRepository) UpdateTokenRecord(record *models.TokenRecord) error 
 		record.Used, record.ID,
 	)
 
+	return err
+}
+
+// DeleteTokenRecordsByEmail deletes any existing token records for the given email
+func (repo *AuthRepository) DeleteTokenRecordsByEmail(email string) error {
+	if database.DB == nil {
+		return errors.ErrDatabaseConnection
+	}
+
+	_, err := database.DB.Exec(
+		"DELETE FROM token_records WHERE email = $1",
+		email,
+	)
 	return err
 }

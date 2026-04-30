@@ -1,7 +1,9 @@
 package services
 
 import (
+	"backend/models"
 	"backend/repository"
+	"fmt"
 )
 
 type AuthService struct {
@@ -40,19 +42,45 @@ func (auth *AuthService) RequestMagicLink(email string) error {
 }
 
 // VerifyMagicLink verifies the token by checking it against the database
-func (auth *AuthService) VerifyMagicLink(token string) (bool, error) {
+func (auth *AuthService) VerifyMagicLink(token string) (bool, *models.TokenRecord, error) {
 	// Verify token and get the record from database
+	fmt.Println(token, " from auth service")
 	record, err := auth.tokenManager.VerifyToken(token, auth.authRepo)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
 	// Update the token record as used
 	record.Used = true
 	err = auth.authRepo.UpdateTokenRecord(record)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
-	return true, nil
+	return true, record, nil
+}
+
+// ResendMagicLink deletes any existing tokens for the email, creates a new token, saves and sends it
+func (auth *AuthService) ResendMagicLink(email string) error {
+	// delete previous tokens
+	if err := auth.authRepo.DeleteTokenRecordsByEmail(email); err != nil {
+		return err
+	}
+
+	// generate new token and save
+	token, record, err := auth.tokenManager.GenerateToken(email)
+	if err != nil {
+		return err
+	}
+
+	if err := auth.authRepo.SaveTokenRecord(record); err != nil {
+		return err
+	}
+
+	// send mail
+	if err := auth.mailService.SendMagicLink(email, token); err != nil {
+		return err
+	}
+
+	return nil
 }

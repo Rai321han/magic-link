@@ -1,17 +1,18 @@
 import { useState } from "react";
 
-export default function EmailVerify() {
+export default function EmailVerify({ onVerify, error: parentError }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(parentError || "");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-
+    setLoading(true);
     setError("");
 
     if (!email.trim()) {
       setError("Email is required");
+      setLoading(false);
       return;
     }
 
@@ -19,14 +20,13 @@ export default function EmailVerify() {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       setError("Please enter a valid email address");
+      setLoading(false);
       return;
     }
 
-    setLoading(true);
-
-    setTimeout(() => {
-      setLoading(false);
-    }, 1800);
+    await onVerify(email);
+    setLoading(false);
+    // Router will handle navigation in parent
   };
 
   return (
@@ -52,10 +52,11 @@ export default function EmailVerify() {
         <span className="paper-plane">✈️</span>
       </div>
 
-      <h2 className="card-title">Please Use Certified Email</h2>
+      <h2 className="card-title">Verify your email</h2>
       <p className="card-desc">
-        A certified email address guarantees secure and authenticated
-        communication with a digital signature.
+        Before proceeding, we need to verify your email address. Please enter
+        your email below and we'll send you a verification link to access your
+        account.
       </p>
 
       <form className="email-form" onSubmit={handleSubmit}>
