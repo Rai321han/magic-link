@@ -1,10 +1,11 @@
 import "./App.css";
+import EmailVerify from "./components/EmailVerify";
 
 function App() {
   return (
-    <section id="center">
-      <p>home page</p>
-    </section>
+    <main id="center background">
+      <EmailVerify />
+    </main>
   );
 }
 
